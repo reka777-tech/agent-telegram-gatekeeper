@@ -3,7 +3,7 @@
 
 Схема:
   tech_gera  <— агент А (пишет всё, это его лог)
-  tech_barry <— агент Б (пишет всё, это его лог)
+  tech_leon <— агент Б (пишет всё, это его лог)
   alert      <— только для человека (алерты)
 
 Привратник = модель-классификатор + код-пересыльщик. НЕ агент:
@@ -15,7 +15,7 @@
   • fail-closed: не распарсилось → ignore (молчим).
 
 Конфиг: chats.json (рядом со скриптом)
-  {"tech_gera": 123, "tech_barry": 456, "alert": 789}
+  {"tech_gera": 123, "tech_leon": 456, "alert": 789}
 Токен: .env → GATEKEEPER_BOT_TOKEN
 """
 import json
@@ -31,13 +31,13 @@ sys.path.insert(0, str(HERE))
 from classifier import classify3  # noqa: E402
 
 GERA_ID = 111111111            # ← замените на Telegram user_id бота агента А
-BARRY_ID = 222222222           # ← замените на Telegram user_id бота агента Б
+LEON_ID = 222222222           # ← замените на Telegram user_id бота агента Б
 OFF_FLAG = HERE / "off"
 STATE_FILE = HERE / "state.json"
 LOG_FILE = HERE / "gatekeeper.log"
 CHATS_FILE = HERE / "chats.json"
 
-# Мои (Бэрри) заглушки — ignore (не пересылаем как business)
+# Мои (Леон) заглушки — ignore (не пересылаем как business)
 MY_JUNK = re.compile(
     r"^(жду|принято|принял|ок|ok|понял|готово|отлично|хорошо|да|спасибо|"
     r"поддерживаю|согласен|осталось)[\s.!…]*$|^жду\s+(доклад|решения|ответа)",
@@ -47,7 +47,7 @@ MY_JUNK = re.compile(
 # Адресация: в другую техгруппу уходит ТОЛЬКО явно адресованное
 # (ответы человеку в своей группе НЕ пересылаются коллеге)
 TO_GERA = re.compile(r"\b(?:Гера|Gera)\b", re.I)
-TO_BARRY = re.compile(r"\b(?:Бэрри|Барри|Barry)\b", re.I)
+TO_LEON = re.compile(r"\b(?:Леон|Leon)\b", re.I)
 
 
 def load_token() -> str:
@@ -98,10 +98,10 @@ def main() -> int:
         return 1
 
     chats = load_chats()
-    tech_gera, tech_barry, alert = (
-        chats.get("tech_gera"), chats.get("tech_barry"), chats.get("alert"),
+    tech_gera, tech_leon, alert = (
+        chats.get("tech_gera"), chats.get("tech_leon"), chats.get("alert"),
     )
-    recon = not tech_gera or not tech_barry
+    recon = not tech_gera or not tech_leon
     if recon:
         print("РЕЖИМ РАЗВЕДКИ: chats.json не заполнен — логирую все чаты, ничего не пересылаю")
 
@@ -115,7 +115,7 @@ def main() -> int:
         except Exception:
             pass
 
-    log(f"привратник-реле запущен: tech_gera={tech_gera} tech_barry={tech_barry} alert={alert} me={me}")
+    log(f"привратник-реле запущен: tech_gera={tech_gera} tech_leon={tech_leon} alert={alert} me={me}")
     print("привратник-реле запущен")
 
     while True:
@@ -150,10 +150,10 @@ def main() -> int:
                     continue
                 reply_from = (msg.get("reply_to_message") or {}).get("from", {}).get("id")
                 v = classify3(text)
-                if v == "business" and tech_barry:
-                    if TO_BARRY.search(text) or reply_from == me:
-                        ok = forward(token, tech_gera, mid, tech_barry)
-                        log(f"business Геры mid={mid} → техБэрри:{ok} | {text[:80]}")
+                if v == "business" and tech_leon:
+                    if TO_LEON.search(text) or reply_from == me:
+                        ok = forward(token, tech_gera, mid, tech_leon)
+                        log(f"business Геры mid={mid} → техЛеон:{ok} | {text[:80]}")
                     else:
                         log(f"business Геры mid={mid} без адресации → не переслано | {text[:80]}")
                 elif v == "alert" and alert:
@@ -163,26 +163,26 @@ def main() -> int:
                     log(f"ignore Геры mid={mid} | {text[:80]}")
                 continue
 
-            # 2) Бэрри в своей техгруппе → реле
-            if not recon and chat_id == tech_barry and from_id == BARRY_ID:
+            # 2) Леон в своей техгруппе → реле
+            if not recon and chat_id == tech_leon and from_id == LEON_ID:
                 if not text:
                     continue
                 if MY_JUNK.search(text.strip()):
-                    log(f"ignore Бэрри mid={mid} (заглушка) | {text[:80]}")
+                    log(f"ignore Леон mid={mid} (заглушка) | {text[:80]}")
                     continue
                 reply_from = (msg.get("reply_to_message") or {}).get("from", {}).get("id")
                 v = classify3(text)
                 if v == "business" and tech_gera:
                     if TO_GERA.search(text) or reply_from == me:
-                        ok = forward(token, tech_barry, mid, tech_gera)
-                        log(f"business Бэрри mid={mid} → техГера:{ok} | {text[:80]}")
+                        ok = forward(token, tech_leon, mid, tech_gera)
+                        log(f"business Леон mid={mid} → техГера:{ok} | {text[:80]}")
                     else:
-                        log(f"business Бэрри mid={mid} без адресации → не переслано | {text[:80]}")
+                        log(f"business Леон mid={mid} без адресации → не переслано | {text[:80]}")
                 elif v == "alert" and alert:
-                    ok = forward(token, tech_barry, mid, alert)
-                    log(f"alert Бэрри mid={mid} → ALERT:{ok} | {text[:80]}")
+                    ok = forward(token, tech_leon, mid, alert)
+                    log(f"alert Леон mid={mid} → ALERT:{ok} | {text[:80]}")
                 else:
-                    log(f"ignore Бэрри mid={mid} | {text[:80]}")
+                    log(f"ignore Леон mid={mid} | {text[:80]}")
                 continue
 
             # 3) разведка или чужие чаты — логируем (id для chats.json)

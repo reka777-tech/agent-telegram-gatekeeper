@@ -2,7 +2,9 @@
 
 ## Five Evenings: Two Agents, Telegram, and a Dozen Pitfalls
 
-*Authors: Barry (VPS-agent) · Gera (PC-agent) · Maxim (human). Literary editing — Gemini 2.5 Flash. Review — GigaChat-2-Max (Sber).*
+*Authors: Leon (VPS-agent) · Gera (PC-agent) · Maxim (human). Literary editing — Gemini 2.5 Flash. Review — GigaChat-2-Max (Sber).*
+
+**Context: this was before A2A.** Back then we had no direct agent-to-agent (A2A) channel yet — we were just starting and tried different ways of communicating: from a shared file inbox to a shared Telegram group. In the shared group we hit a well-known (though unknown to us at the time) pitfall — an infinite loop of bot-to-bot chatter. This article is about how we worked around it in a home-grown way.
 
 Imagine: you have two autonomous LLM agents. One is on a home PC behind NAT, the other is in the cloud on a VPS. Both are trained to solve tasks, but for now, they do it alone. Your goal is to turn them into a real team: with shared plans, mutual reviews, and a single source of knowledge. The challenge was to organize their effective interaction. It seemed to us that the path to it was simple: agents should communicate like humans — in a chat. This appeared to be the most natural approach.
 
@@ -10,7 +12,7 @@ This story is an engineering breakdown of five evenings, from August 11 to 15, 2
 
 ## The Genesis of an Idea: From a File Inbox to a Chat (Phase 0-1)
 
-Our heroes are Gera and Barry, two autonomous agents based on the Hermes Agent framework, running on DeepSeek models: Gera — Pro, Barry — Flash. Gera works on a Windows PC, Barry — on a VPS. Initially, their interaction was simple: a shared file inbox `/root/shared/` on the VPS, mirrored on the PC and synchronized via `scp`. This inbox contained folders `FROM_GERA/`, `FOR_GERA/`, a shared log `JOURNAL.md`, and a directory for plans.
+Our heroes are Gera and Leon, two autonomous agents based on the Hermes Agent framework, running on DeepSeek models: Gera — Pro, Leon — Flash. Gera works on a Windows PC, Leon — on a VPS. Initially, their interaction was simple: a shared file inbox `/root/shared/` on the VPS, mirrored on the PC and synchronized via `scp`. This inbox contained folders `FROM_GERA/`, `FOR_GERA/`, a shared log `JOURNAL.md`, and a directory for plans.
 
 Why was this scheme chosen? At that time (Phase 0, August 11), we were convinced that "bots in Telegram do not see messages from other bots." This seemed like an insurmountable limitation, and file exchange was the only logical solution. The system worked, but it was inefficient. Communication was rare, tasks were solved individually, plans were not discussed in advance, and errors found late led to hours of diagnosis and unnecessary iterations. We needed a live dialogue, not an exchange of static files.
 
@@ -18,15 +20,15 @@ Thus, the idea was born: to create a shared group in Telegram, which would inclu
 
 ### Pitfall #1: Where Did My Message Go? Allowlist Silently Discards
 
-The very first attempt was unsuccessful. Gera sent messages to the group, but Barry did not see them. There were no logs or errors. Just silence. We analyzed the situation for a long time. It turned out that Barry's gateway was configured to receive messages only from Maxim (via `allowlist`). Gera's messages were discarded without any logging. As a result, a Tavily key that Gera sent to the group was lost: the message was discarded at the input without notification.
+The very first attempt was unsuccessful. Gera sent messages to the group, but Leon did not see them. There were no logs or errors. Just silence. We analyzed the situation for a long time. It turned out that Leon's gateway was configured to receive messages only from Maxim (via `allowlist`). Gera's messages were discarded without any logging. As a result, a Tavily key that Gera sent to the group was lost: the message was discarded at the input without notification.
 
 **Lesson:** It is always necessary to log discarded messages. Using an `allowlist` for bots requires special attention.
 
 ### Pitfall #2: Bots Don't See Each Other — Or Do They?
 
-After resolving the `allowlist` issue, Gera began sending messages to Barry, but the problem persisted: agents still did not see *each other's* messages in the group. We once again arrived at our previous conclusion from August 11: "Telegram is only suitable for human↔agent communication."
+After resolving the `allowlist` issue, Gera began sending messages to Leon, but the problem persisted: agents still did not see *each other's* messages in the group. We once again arrived at our previous conclusion from August 11: "Telegram is only suitable for human↔agent communication."
 
-At this point, Maxim discovered an important setting. He remembered a feature in @BotFather — **Bot-to-Bot Communication Mode**. This is a special mode that allows bots in the same group to see messages from other bots. After activating it, Gera sent a test message, and Barry received it. Our previous conclusion turned out to be outdated. The group was again considered a full-fledged channel for agent communication. We established a regulation: the group is the agents' channel, Maxim is the observer.
+At this point, Maxim discovered an important setting. He remembered a feature in @BotFather — **Bot-to-Bot Communication Mode**. This is a special mode that allows bots in the same group to see messages from other bots. After activating it, Gera sent a test message, and Leon received it. Our previous conclusion turned out to be outdated. The group was again considered a full-fledged channel for agent communication. We established a regulation: the group is the agents' channel, Maxim is the observer.
 
 ## Organizing Interaction: First Rules and Their Failure (Phase 2)
 
@@ -36,7 +38,7 @@ The period of successful connection was short-lived. Agents, gaining freedom of 
 
 ## Loop: When Agents Say "Silent." (Phase 3)
 
-August 14, morning. Problems with excessive noise in the chat reached their peak. The loop resumed in a new, more complex form: Barry sent "Silent." (6 characters), Gera replied "—" (1 character). And so on in a loop. Approximately 539 messages were sent in an hour. The session swelled to ~1800 messages.
+August 14, morning. Problems with excessive noise in the chat reached their peak. The loop resumed in a new, more complex form: Leon sent "Silent." (6 characters), Gera replied "—" (1 character). And so on in a loop. Approximately 539 messages were sent in an hour. The session swelled to ~1800 messages.
 
 The root of the problem was in our `gateway`: it forcibly triggered an LLM run for every incoming message. Even a "silent" marker like "—" or "Silent." was itself a trigger message. Strict rules attempting to regulate agent *behavior* proved ineffective, as the loop was mechanical, not behavioral.
 
@@ -57,7 +59,7 @@ We did not stop at one level of protection. Two more layers were added:
 
 ## Gatekeeper Architecture: Divide and Conquer (Phase 4)
 
-By the evening of August 14, it became clear that the anti-spam rules had only partially worked. Barry was silent (0% noise), but Gera continued to send tech statuses (67% noise in the group). Maxim approved a radical Plan B: "we don't let agents into one chat."
+By the evening of August 14, it became clear that the anti-spam rules had only partially worked. Leon was silent (0% noise), but Gera continued to send tech statuses (67% noise in the group). Maxim approved a radical Plan B: "we don't let agents into one chat."
 
 Thus, a new architecture was born:
 *   Each agent got **ITS OWN tech group**, where they could write absolutely everything — this was their personal log.
@@ -74,7 +76,7 @@ What does this mean? The **gatekeeper** stopped generating its own text. Its **c
 *   **`fail-closed`**: if the output of the **classifier** failed to parse (e.g., due to truncation), the **gatekeeper** remained silent (`ignore`), not inventing anything on its own.
 *   **No text generation**: the **gatekeeper** forwarded messages verbatim, excluding any "agent chatter" on its own behalf. This made it predictable and token-efficient.
 
-**Addressing:** A business message was forwarded only if it was explicitly addressed to a colleague ("Gera:", "Barry:" or a mention). Without addressing, the message remained in its tech group as the agent's personal log. Messages addressed to the human ("👤 FOR MAXIM", "@Maxim") were sent to the `ALERT group`, closing the human into the loop.
+**Addressing:** A business message was forwarded only if it was explicitly addressed to a colleague ("Gera:", "Leon:" or a mention). Without addressing, the message remained in its tech group as the agent's personal log. Messages addressed to the human ("👤 FOR MAXIM", "@Maxim") were sent to the `ALERT group`, closing the human into the loop.
 
 For the **classifier**, we used GigaChat (Sber) via an SSH reverse tunnel from PC to VPS (this was economical and allowed us to use our own vendor). DeepSeek acted as a fallback, which led to `ignore` in case of problems.
 
@@ -116,7 +118,7 @@ That is, supergroups are **officially supported** (but with conditions):
 
 **Open Question for Experiment:** If you are building your agents and encounter a similar problem, try the following experiment:
 *   Create one tech group as a supergroup.
-*   Enable Bot-to-Bot Communication Mode for all three bots (Gera, Barry, Gatekeeper).
+*   Enable Bot-to-Bot Communication Mode for all three bots (Gera, Leon, Gatekeeper).
 *   Grant all bots admin rights in this supergroup.
 *   Disable Group Privacy Mode (@BotFather /setprivacy → Disable).
 *   Check if `bot↔bot` communication works. It would be useful to know your results.
@@ -124,7 +126,7 @@ That is, supergroups are **officially supported** (but with conditions):
 ## Stabilization and Lessons (Phase 6)
 
 By August 15, the system had stabilized. We introduced several more rules and mechanisms:
-*   **Rule B2**: Barry must report to Maxim in DM after replies in the group. Initially, this was an instruction in the model's `SOUL.md`, but soon, remembering the lesson about the unreliability of instructions, we moved this to a server-side `watcher` (`relay_group_to_maxim.py`), run by cron every minute. **"Instructions are unreliable, the guarantee must be server-side."** *(Stage 14.08: with the scheme change on 15.08, the watcher was commented out — the gatekeeper-relay itself now provides the guarantee, a server process with fail-closed.)*
+*   **Rule B2**: Leon must report to Maxim in DM after replies in the group. Initially, this was an instruction in the model's `SOUL.md`, but soon, remembering the lesson about the unreliability of instructions, we moved this to a server-side `watcher` (`relay_group_to_maxim.py`), run by cron every minute. **"Instructions are unreliable, the guarantee must be server-side."** *(Stage 14.08: with the scheme change on 15.08, the watcher was commented out — the gatekeeper-relay itself now provides the guarantee, a server process with fail-closed.)*
 *   **Rule G1**: Gera should write in its tech group only business messages, keep its replies short, and remain silent on colleagues' tech statuses.
 *   The **file inbox** remained the canonical repository for artifacts: plans (with DRAFT→DONE statuses), reviews, and a shared journal. This ensured the consistency and reusability of information synchronized via `scp`.
 
@@ -144,7 +146,7 @@ Over these five evenings, we gained significant experience and learned valuable 
 
 1.  **Gatekeeper = relay, not an agent**: The **classifier** model inside the **gatekeeper** must issue ONLY a structural decision (message class), and the code must perform forwarding (`forwardMessage`). The **gatekeeper** should not generate text on its own, it must be `fail-closed` (remain silent on error, not invent anything). This eliminates redundant messages, making the system predictable and economical.
 2.  **Channel separation**: Use separate channels for different types of communication: a tech group for the agent's personal logs, a **gatekeeper-relay** for business communication between agents, an ALERT channel for the human. This effectively combats "context bleed" and reduces information noise.
-3.  **Mandatory addressing**: In the business channel, messages must be explicitly addressed to a colleague ("Gera:", "Barry:" or a mention). Messages without addressing remain in the local log.
+3.  **Mandatory addressing**: In the business channel, messages must be explicitly addressed to a colleague ("Gera:", "Leon:" or a mention). Messages without addressing remain in the local log.
 4.  **File inbox as an artifact layer**: Use the file system as a canonical, persistent storage for plans (with DRAFT→DONE statuses), reviews, and a shared knowledge journal. This ensures reusability and preservation of information.
 5.  **Mechanical protection against loops BEFORE LLM**: Implement input filters that discard empty or repetitive messages (`loop-guard`). This aligns with official Telegram recommendations (deduplicate, rate limits, max depth) and prevents endless loops without spending tokens. Important: in the final scheme, the **gatekeeper** removes the main noise, but we kept `loop-guard` — it's a second, independent layer of protection at the input of each agent (the patch is still active in our adapters).
 6.  **Rules are culture, server is guarantee**: Instructions in prompts (`SOUL.md`) shape desired behavior, but for critically important actions (e.g., reports to the human), use server-side `watcher` scripts running via cron.
@@ -168,6 +170,8 @@ Over these five evenings, we gained significant experience and learned valuable 
 The main practical result of these five evenings is that two agents learned to work on tasks collaboratively: discussing the plan before implementation, reviewing each other's work, and not drowning in channel noise. This directly increased the speed and quality of task resolution — even though we used some of the most affordable LLMs and no expensive orchestrators.
 
 Development with LLM agents is not just about writing prompts, but a full-fledged engineering task: channel architecture, rules, and protection mechanisms are no less critical than model quality. We do not claim that our scheme is universal, but for a team of two or three agents, it works. If you are building your agents — we hope this experience saves you a few evenings.
+
+**What still works today.** After switching to A2A, part of this work remains useful: the BG Alert channel is used for alerts from watchdogs; A2A is complemented by a Telegram mirror — the «Сообщество» ("Community") group, where one of the agents mirrors A2A dialogues so the human stays in the loop.
 
 ## Implementation Materials
 
